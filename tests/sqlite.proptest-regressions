@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 984a4ae3c4c6afb3cbcd63523535ba54328d338df96cf8d01430585d8c1ac05f # shrinks to rows = [Row { text: Some("B"), number: None }], pred = Not(Not(Like("b")))

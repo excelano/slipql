@@ -40,6 +40,9 @@ slpc = { version = "0.7", features = ["fs"] }
 tempfile = "3.27"
 zip = { version = "9.1", default-features = false }
 proptest = "1.12"
+# SQLite compiled from C, the reference for tests/sqlite.rs. A dev-dependency
+# only: no build of the library or the command links it.
+rusqlite = { version = "0.40", features = ["bundled"] }
 
 [package.metadata.deb]
 maintainer = "David M. Anderson <david.anderson@excelano.com>"
