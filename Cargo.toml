@@ -39,6 +39,7 @@ rustyline = { version = "18.0", optional = true }
 slpc = { version = "0.7", features = ["fs"] }
 tempfile = "3.27"
 zip = { version = "9.1", default-features = false }
+proptest = "1.12"
 
 [package.metadata.deb]
 maintainer = "David M. Anderson <david.anderson@excelano.com>"
