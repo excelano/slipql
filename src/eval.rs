@@ -321,6 +321,118 @@ name = "Kim"
         assert_eq!(truth("missing = 1 and priority = 4"), Truth::False);
     }
 
+    /// SQL's three-valued logic computed independently of `Truth`: false,
+    /// unknown and true ranked 0, 1, 2, with `and` the minimum, `or` the
+    /// maximum and `not` the reflection.
+    #[derive(Clone)]
+    struct Expr {
+        clause: String,
+        rank: u8,
+    }
+
+    fn rank(t: Truth) -> u8 {
+        match t {
+            Truth::False => 0,
+            Truth::Unknown => 1,
+            Truth::True => 2,
+        }
+    }
+
+    fn combine(exprs: &[Expr]) -> Vec<Expr> {
+        let mut out = Vec::new();
+        for a in exprs {
+            out.push(Expr {
+                clause: format!("not ({})", a.clause),
+                rank: 2 - a.rank,
+            });
+            for b in exprs {
+                out.push(Expr {
+                    clause: format!("({}) and ({})", a.clause, b.clause),
+                    rank: a.rank.min(b.rank),
+                });
+                out.push(Expr {
+                    clause: format!("({}) or ({})", a.clause, b.clause),
+                    rank: a.rank.max(b.rank),
+                });
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn and_or_not_follow_the_three_valued_truth_table_to_depth_two() {
+        let leaves = vec![
+            Expr {
+                clause: "priority = 3".into(),
+                rank: 2,
+            },
+            Expr {
+                clause: "priority = 4".into(),
+                rank: 0,
+            },
+            Expr {
+                clause: "missing = 1".into(),
+                rank: 1,
+            },
+            Expr {
+                clause: "priority = 'three'".into(),
+                rank: 1,
+            },
+            Expr {
+                clause: "exists owner.name".into(),
+                rank: 2,
+            },
+            Expr {
+                clause: "exists missing".into(),
+                rank: 0,
+            },
+        ];
+        let mut depth_one = leaves.clone();
+        depth_one.extend(combine(&leaves));
+        let depth_two = combine(&depth_one);
+        for e in depth_one.iter().chain(&depth_two) {
+            assert_eq!(rank(truth(&e.clause)), e.rank, "{}", e.clause);
+        }
+        let unbracketed = [
+            ("not priority = 4 and missing = 1", 1),
+            ("not missing = 1 or priority = 3", 2),
+            ("priority = 4 or missing = 1 and priority = 3", 1),
+            ("priority = 3 or missing = 1 and priority = 4", 2),
+            ("not not missing = 1", 1),
+        ];
+        for (clause, expected) in unbracketed {
+            assert_eq!(rank(truth(clause)), expected, "{clause}");
+        }
+    }
+
+    #[test]
+    fn not_before_a_test_means_not_before_the_comparison() {
+        for path in ["priority", "missing", "title"] {
+            for (infix, prefix) in [
+                (
+                    format!("{path} not in (3, 4)"),
+                    format!("not {path} in (3, 4)"),
+                ),
+                (
+                    format!("{path} not like 'Q%'"),
+                    format!("not {path} like 'Q%'"),
+                ),
+                (
+                    format!("{path} not ilike 'q%'"),
+                    format!("not {path} ilike 'q%'"),
+                ),
+                (
+                    format!("{path} not contains 'draft'"),
+                    format!("not {path} contains 'draft'"),
+                ),
+            ] {
+                assert_eq!(truth(&infix), truth(&prefix), "{infix}");
+            }
+        }
+        assert_eq!(truth("missing not in (1)"), Truth::Unknown);
+        assert_eq!(truth("tags not contains 'draft'"), Truth::False);
+    }
+
     #[test]
     fn mismatches_are_unknown_and_counted() {
         let (t, tally) = run("priority = \"3\"");
