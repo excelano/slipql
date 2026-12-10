@@ -201,13 +201,17 @@ fn flatten_into(value: &Value, route: &mut Vec<Segment>, cells: &mut Vec<Cell>) 
 }
 
 /// `@path` as a query sees it: the components joined by `/` on every platform,
-/// so a query that matches on directories means the same thing everywhere.
+/// and composed (NFC), so a query means the same thing everywhere and finds a
+/// name whichever form the file system stored it in.
 fn query_path(relative: &std::path::Path) -> String {
+    use unicode_normalization::UnicodeNormalization;
     relative
         .components()
         .map(|c| c.as_os_str().to_string_lossy())
         .collect::<Vec<_>>()
         .join("/")
+        .nfc()
+        .collect()
 }
 
 #[cfg(test)]
@@ -220,5 +224,13 @@ mod tests {
         let nested = Path::new("2026").join("q3").join("report.pdf.slpc");
         assert_eq!(query_path(&nested), "2026/q3/report.pdf.slpc");
         assert_eq!(query_path(Path::new("alone.slpc")), "alone.slpc");
+    }
+
+    #[test]
+    fn a_query_path_is_composed_whichever_form_the_name_was_stored_in() {
+        let composed = "Bericht-M\u{e4}rz.pdf.slpc";
+        let decomposed = "Bericht-Ma\u{308}rz.pdf.slpc";
+        assert_eq!(query_path(Path::new(decomposed)), composed);
+        assert_eq!(query_path(Path::new(composed)), composed);
     }
 }
