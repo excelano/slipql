@@ -424,12 +424,8 @@ fn parse_number(raw: &str) -> Option<TokenKind> {
         if clean.len() > 1 && clean.starts_with('0') {
             return None;
         }
-        let magnitude: i64 = clean.parse().ok()?;
-        return Some(TokenKind::Integer(if negative {
-            -magnitude
-        } else {
-            magnitude
-        }));
+        let signed = if negative { format!("-{clean}") } else { clean };
+        return signed.parse().ok().map(TokenKind::Integer);
     }
     if clean.contains(['.', 'e', 'E']) && !clean.starts_with('.') && !clean.ends_with('.') {
         let x: f64 = clean.parse().ok().filter(|x: &f64| x.is_finite())?;
@@ -509,6 +505,11 @@ mod tests {
         assert!(tokenize("01").is_err());
         assert!(tokenize("1__0").is_err());
         assert!(tokenize("1.").is_err());
+        assert_eq!(
+            kinds("-9223372036854775808")[0],
+            TokenKind::Integer(i64::MIN)
+        );
+        assert!(tokenize("9223372036854775808").is_err());
     }
 
     #[test]
