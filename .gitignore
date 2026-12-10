@@ -1,3 +1,4 @@
 /target
 next.txt
 ship.toml
+fuzz-findings

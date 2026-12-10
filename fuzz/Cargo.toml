@@ -1,0 +1,17 @@
+# Author: David M. Anderson
+# Built with AI assistance (Claude, Anthropic)
+
+[package]
+name = "slipql-fuzz"
+description = "Throw malformed queries at slipql's parser and evaluator and watch what they do"
+version = "0.0.0"
+publish = false
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+
+[dependencies]
+slipql = { path = "..", default-features = false }
+clap = { version = "4.6", features = ["derive"] }
+
+[workspace]
