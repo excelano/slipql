@@ -229,3 +229,34 @@ fn version_1_0(path: &Path) {
     w.write_all(b"x").unwrap();
     w.finish().unwrap();
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_is_not_utf8_is_shown_lossily_and_the_scan_goes_on() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let tree = Tree::new();
+    let root = tree.dir.path();
+    let container = fs::read(root.join("alpha.pdf.slpc")).unwrap();
+    fs::write(root.join(OsStr::from_bytes(b"bad\xff.slpc")), &container).unwrap();
+    let odd_dir = root.join(OsStr::from_bytes(b"sub\xfe"));
+    fs::create_dir(&odd_dir).unwrap();
+    fs::write(odd_dir.join("inner.slpc"), &container).unwrap();
+
+    let mut results = tree.query("select @path from 'ROOT' recursive");
+    let paths: Vec<String> = results.by_ref().map(|r| r.path).collect();
+    assert_eq!(
+        paths,
+        [
+            "alpha.pdf.slpc",
+            "bad\u{fffd}.slpc",
+            "beta.docx.slpc",
+            "gamma.txt.slpc",
+            "sub/delta.md.slpc",
+            "sub\u{fffd}/inner.slpc",
+        ]
+    );
+    let lossy = tree.query("select @path from 'ROOT' where @path like 'bad_.slpc'");
+    assert_eq!(lossy.count(), 1);
+}
