@@ -218,6 +218,9 @@ impl Lexer<'_> {
             match c {
                 '"' => return Ok(TokenKind::Str(out)),
                 '\n' => return Err(Error::parse(start, "unterminated string")),
+                c if is_forbidden_control(c) => {
+                    return Err(control_character(self.pos - c.len_utf8()));
+                }
                 '\\' => {
                     let escape_at = self.pos - 1;
                     let Some(e) = self.text[self.pos..].chars().next() else {
@@ -233,8 +236,9 @@ impl Lexer<'_> {
                         'e' => out.push('\u{1b}'),
                         '"' => out.push('"'),
                         '\\' => out.push('\\'),
-                        'u' => out.push(self.unicode_escape(escape_at, 4)?),
-                        'U' => out.push(self.unicode_escape(escape_at, 8)?),
+                        'x' => out.push(self.unicode_escape(escape_at, 'x', 2)?),
+                        'u' => out.push(self.unicode_escape(escape_at, 'u', 4)?),
+                        'U' => out.push(self.unicode_escape(escape_at, 'U', 8)?),
                         other => {
                             return Err(Error::parse(
                                 escape_at,
@@ -248,7 +252,7 @@ impl Lexer<'_> {
         }
     }
 
-    fn unicode_escape(&mut self, escape_at: usize, digits: usize) -> Result<char> {
+    fn unicode_escape(&mut self, escape_at: usize, letter: char, digits: usize) -> Result<char> {
         let hex = self
             .text
             .get(self.pos..self.pos + digits)
@@ -256,10 +260,7 @@ impl Lexer<'_> {
         let Some(hex) = hex else {
             return Err(Error::parse(
                 escape_at,
-                format!(
-                    "`\\{}` needs {digits} hex digits",
-                    if digits == 4 { 'u' } else { 'U' }
-                ),
+                format!("`\\{letter}` needs {digits} hex digits"),
             ));
         };
         self.pos += digits;
@@ -277,6 +278,9 @@ impl Lexer<'_> {
         match rest.find(['\'', '\n']) {
             Some(i) if rest.as_bytes()[i] == b'\'' => {
                 let s = rest[..i].to_owned();
+                if let Some(at) = s.find(is_forbidden_control) {
+                    return Err(control_character(self.pos + at));
+                }
                 self.pos += i + 1;
                 Ok(TokenKind::Str(s))
             }
@@ -384,6 +388,18 @@ impl Lexer<'_> {
         self.pos = end;
         parse_number(raw).ok_or_else(|| Error::parse(start, format!("bad number `{raw}`")))
     }
+}
+
+/// An ASCII control character TOML refuses inside a string: all but tab.
+fn is_forbidden_control(c: char) -> bool {
+    c.is_ascii_control() && c != '\t'
+}
+
+fn control_character(offset: usize) -> Error {
+    Error::parse(
+        offset,
+        "a control character cannot appear in a string; write it as an escape",
+    )
 }
 
 /// TOML's bare-key alphabet, which is also the keyword alphabet.
@@ -510,6 +526,15 @@ mod tests {
         );
         assert!(tokenize("\"open").is_err());
         assert!(tokenize(r#""\q""#).is_err());
+        assert_eq!(kinds(r#""\x41\e""#)[0], TokenKind::Str("A\u{1b}".into()));
+        assert!(tokenize(r#""\x4""#).is_err());
+        for control in ["\"a\u{1}\"", "\"a\rb\"", "'a\u{7f}'"] {
+            assert!(tokenize(control)
+                .unwrap_err()
+                .to_string()
+                .contains("control character"));
+        }
+        assert_eq!(kinds("'a\tb'")[0], TokenKind::Str("a\tb".into()));
     }
 
     #[test]
