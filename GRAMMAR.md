@@ -46,7 +46,7 @@ string   := '"' basic-string '"' | "'" literal-string "'"
 boolean  := "true" | "false"
 ```
 
-Literals are TOML's, spelled as a flyleaf spells them. A basic string takes TOML's escapes (`\n`, `\t`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`); a literal string takes nothing, which suits Windows paths. Integers allow underscores and the `0x`, `0o`, and `0b` prefixes; floats allow a fraction, an exponent, `inf`, and `nan`. A number too large for a 64-bit integer or a binary64 float is a parse error, never rounded to a limit or to infinity. Datetimes are TOML's four forms: `2026-01-01T09:00:00Z`, `2026-01-01T09:00:00`, `2026-01-01`, and `09:00:00`, with `T` replaceable by a space and seconds optional. Multi-line strings and array literals are not accepted.
+Literals are TOML's, spelled as a flyleaf spells them. A basic string takes TOML's escapes (`\n`, `\t`, `\"`, `\\`, `\uXXXX`, `\UXXXXXXXX`); a literal string takes nothing, which suits Windows paths. Integers allow underscores and the `0x`, `0o`, and `0b` prefixes; floats allow a fraction, an exponent, `inf`, and `nan`. An underscore stands only between two digits, only `0` itself starts with a zero, and a prefixed integer takes no sign. A number too large for a 64-bit integer or a binary64 float is a parse error, never rounded to a limit or to infinity. Datetimes are TOML's four forms: `2026-01-01T09:00:00Z`, `2026-01-01T09:00:00`, `2026-01-01`, and `09:00:00`, with `T` replaceable by a space and seconds optional. Multi-line strings and array literals are not accepted.
 
 ## Predicates
 

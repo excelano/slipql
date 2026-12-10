@@ -393,45 +393,68 @@ fn is_word_byte(c: u8) -> bool {
 
 /// Parse TOML's integer and float spellings.
 fn parse_number(raw: &str) -> Option<TokenKind> {
-    let (negative, body) = match raw.as_bytes().first() {
-        Some(b'-') => (true, &raw[1..]),
-        Some(b'+') => (false, &raw[1..]),
+    let (signed, body) = match raw.as_bytes().first() {
+        Some(b'-' | b'+') => (true, &raw[1..]),
         _ => (false, raw),
     };
-    let sign = if negative { -1.0 } else { 1.0 };
+    let negative = raw.starts_with('-');
     match body {
-        "inf" => return Some(TokenKind::Float(sign * f64::INFINITY)),
+        "inf" => {
+            let infinity = if negative {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            };
+            return Some(TokenKind::Float(infinity));
+        }
         "nan" => return Some(TokenKind::Float(f64::NAN)),
         _ => {}
     }
-    if body.starts_with('_') || body.ends_with('_') || body.contains("__") {
+    for (prefix, radix) in [("0x", 16), ("0o", 8), ("0b", 2)] {
+        if let Some(digits) = body.strip_prefix(prefix) {
+            if signed || !grouped(digits, |c| c.is_digit(radix)) {
+                return None;
+            }
+            return i64::from_str_radix(&digits.replace('_', ""), radix)
+                .ok()
+                .map(TokenKind::Integer);
+        }
+    }
+    let (mantissa, exponent) = match body.find(['e', 'E']) {
+        Some(at) => (&body[..at], Some(&body[at + 1..])),
+        None => (body, None),
+    };
+    let (whole, fraction) = match mantissa.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (mantissa, None),
+    };
+    let decimal = |s: &str| grouped(s, |c| c.is_ascii_digit());
+    if !decimal(whole) || (whole.len() > 1 && whole.starts_with('0')) {
         return None;
     }
-    let clean: String = body.chars().filter(|&c| c != '_').collect();
-    let radix = |prefix: &str, radix: u32| {
-        if negative {
-            return None;
-        }
-        i64::from_str_radix(clean.strip_prefix(prefix)?, radix).ok()
-    };
-    if let Some(i) = radix("0x", 16)
-        .or_else(|| radix("0o", 8))
-        .or_else(|| radix("0b", 2))
-    {
-        return Some(TokenKind::Integer(i));
+    if fraction.is_some_and(|f| !decimal(f)) {
+        return None;
     }
-    if clean.bytes().all(|c| c.is_ascii_digit()) {
-        if clean.len() > 1 && clean.starts_with('0') {
-            return None;
-        }
-        let signed = if negative { format!("-{clean}") } else { clean };
-        return signed.parse().ok().map(TokenKind::Integer);
+    if exponent.is_some_and(|e| !decimal(e.strip_prefix(['+', '-']).unwrap_or(e))) {
+        return None;
     }
-    if clean.contains(['.', 'e', 'E']) && !clean.starts_with('.') && !clean.ends_with('.') {
-        let x: f64 = clean.parse().ok().filter(|x: &f64| x.is_finite())?;
-        return Some(TokenKind::Float(if negative { -x } else { x }));
+    let clean = raw.replace('_', "");
+    if fraction.is_none() && exponent.is_none() {
+        return clean.parse().ok().map(TokenKind::Integer);
     }
-    None
+    clean
+        .parse::<f64>()
+        .ok()
+        .filter(|x| x.is_finite())
+        .map(TokenKind::Float)
+}
+
+/// Digits that `digit` accepts, with each underscore between two of them.
+fn grouped(s: &str, digit: impl Fn(char) -> bool) -> bool {
+    s.starts_with(&digit)
+        && s.ends_with(&digit)
+        && !s.contains("__")
+        && s.chars().all(|c| c == '_' || digit(c))
 }
 
 #[cfg(test)]
@@ -510,6 +533,19 @@ mod tests {
             TokenKind::Integer(i64::MIN)
         );
         assert!(tokenize("9223372036854775808").is_err());
+        for refused in [
+            "00e0",
+            "-04E-6",
+            "804338_.91",
+            "4_e-1",
+            "1e_6",
+            "1._5",
+            "+0x6f",
+            "0_0",
+        ] {
+            assert!(tokenize(refused).is_err(), "{refused}");
+        }
+        assert_eq!(kinds("1_0.0_1e+1_0")[0], TokenKind::Float(10.01e10));
     }
 
     #[test]
