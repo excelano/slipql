@@ -689,5 +689,7 @@ mod tests {
         assert!(msg(r"select * from '.' where s like 'a%\'").contains("ends in a lone backslash"));
         assert!(msg(r"select * from '.' where s ilike '\'").contains("ends in a lone backslash"));
         assert!(parse(r"select * from '.' where s like 'a\\'").is_ok());
+        assert!(msg("select * from '.' where f = 1e400").contains("bad number `1e400`"));
+        assert!(msg("select * from '.' where f = -1e400").contains("bad number `-1e400`"));
     }
 }

@@ -432,7 +432,7 @@ fn parse_number(raw: &str) -> Option<TokenKind> {
         }));
     }
     if clean.contains(['.', 'e', 'E']) && !clean.starts_with('.') && !clean.ends_with('.') {
-        let x: f64 = clean.parse().ok()?;
+        let x: f64 = clean.parse().ok().filter(|x: &f64| x.is_finite())?;
         return Some(TokenKind::Float(if negative { -x } else { x }));
     }
     None
