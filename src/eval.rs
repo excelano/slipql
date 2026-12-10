@@ -334,6 +334,8 @@ name = "Kim"
         assert_eq!(truth("title ilike 'q3%'"), Truth::True);
         assert_eq!(truth("title like 'q3%'"), Truth::False);
         assert_eq!(truth("title not like 'q3%'"), Truth::True);
+        assert!(like(&"STRAßE".to_lowercase(), "straße"));
+        assert!(!like(&"straße".to_lowercase(), &"STRASSE".to_lowercase()));
         assert!(!like("a", "a\\"));
     }
 }
