@@ -22,6 +22,14 @@ pub struct Skipped {
     pub reason: String,
 }
 
+impl Skipped {
+    /// The path as `@path` names it, so a notice and a row agree on every platform.
+    #[must_use]
+    pub fn query_path(&self) -> String {
+        crate::exec::query_path(&self.path)
+    }
+}
+
 /// Everything a scan noticed on the way.
 #[derive(Debug, Default, Clone)]
 pub struct Tally {

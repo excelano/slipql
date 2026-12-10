@@ -66,6 +66,19 @@ fn one_query_prints_tsv_in_a_pipe_and_its_notices_on_standard_error() {
 }
 
 #[test]
+fn a_skipped_file_is_named_as_at_path_names_it() {
+    let dir = tree();
+    fs::write(dir.path().join("sub").join("torn.slpc"), "not a zip").unwrap();
+    let root = dir.path().to_str().unwrap();
+    let out = slipql(&["-r", root, "-e", "select @path"], "");
+    assert!(
+        text(&out.stderr).contains("note: skipped sub/torn.slpc: "),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
 fn a_bound_directory_is_searched_below_with_recursive() {
     let dir = tree();
     let root = dir.path().to_str().unwrap();

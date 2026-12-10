@@ -203,7 +203,7 @@ fn flatten_into(value: &Value, route: &mut Vec<Segment>, cells: &mut Vec<Cell>) 
 /// `@path` as a query sees it: the components joined by `/` on every platform,
 /// and composed (NFC), so a query means the same thing everywhere and finds a
 /// name whichever form the file system stored it in.
-fn query_path(relative: &std::path::Path) -> String {
+pub(crate) fn query_path(relative: &std::path::Path) -> String {
     use unicode_normalization::UnicodeNormalization;
     relative
         .components()

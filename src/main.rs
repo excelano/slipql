@@ -139,11 +139,7 @@ fn finish_output(e: io::Error) -> Result<(), Error> {
 /// Notices go to standard error after the rows, so a pipe stays clean.
 fn report(tally: &Tally) {
     for skipped in tally.skipped() {
-        eprintln!(
-            "note: skipped {}: {}",
-            skipped.path.display(),
-            skipped.reason
-        );
+        eprintln!("note: skipped {}: {}", skipped.query_path(), skipped.reason);
     }
     for (path, found, against, count) in tally.mismatches() {
         let rows = if count == 1 {
