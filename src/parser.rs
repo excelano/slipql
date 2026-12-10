@@ -400,6 +400,11 @@ impl Parser {
             let TokenKind::Str(pattern) = self.peek_kind().clone() else {
                 return Err(self.expected("a quoted pattern"));
             };
+            if ends_in_lone_escape(&pattern) {
+                return Err(self.error_here(
+                    "the pattern ends in a lone backslash, which escapes nothing; write `\\\\` for a literal backslash",
+                ));
+            }
             self.advance();
             Predicate::Like {
                 path,
@@ -465,6 +470,17 @@ impl Parser {
         self.advance();
         Ok(value)
     }
+}
+
+/// Whether a `like` pattern's last backslash has no character after it to escape.
+fn ends_in_lone_escape(pattern: &str) -> bool {
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' && chars.next().is_none() {
+            return true;
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -670,5 +686,8 @@ mod tests {
         );
         assert!(msg("select * from . ").contains("quoted directory"));
         assert!(msg("select * from '.' limit -1").contains("non-negative"));
+        assert!(msg(r"select * from '.' where s like 'a%\'").contains("ends in a lone backslash"));
+        assert!(msg(r"select * from '.' where s ilike '\'").contains("ends in a lone backslash"));
+        assert!(parse(r"select * from '.' where s like 'a\\'").is_ok());
     }
 }

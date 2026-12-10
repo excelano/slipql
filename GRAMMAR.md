@@ -79,7 +79,7 @@ The left side of a test is always a path and the right side always a literal. Th
 
 **`in`** is true when the value equals any listed literal, false when it equals none of them and every comparison was within class, and unknown otherwise.
 
-**`like`** applies to strings only; `%` matches any run of characters, `_` one character, and a backslash makes the next pattern character literal. Matching is by character, not byte, and case-sensitive. `ilike` folds both sides to lowercase first. A non-string on the left is a class mismatch.
+**`like`** applies to strings only; `%` matches any run of characters, `_` one character, and a backslash makes the next pattern character literal. A pattern ending in a backslash with nothing after it to escape is a parse error. Matching is by character, not byte, and case-sensitive. `ilike` folds both sides to lowercase first. A non-string on the left is a class mismatch.
 
 **`contains`** applies to arrays only and is true when any element equals the literal within its class. Elements of another class simply do not match. A non-array on the left is a class mismatch.
 

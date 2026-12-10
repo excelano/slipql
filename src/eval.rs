@@ -195,7 +195,7 @@ fn like_at(text: &[char], pattern: &[char]) -> bool {
         Some('_') => !text.is_empty() && like_at(&text[1..], &pattern[1..]),
         Some('\\') => match pattern.get(1) {
             Some(&escaped) => text.first() == Some(&escaped) && like_at(&text[1..], &pattern[2..]),
-            None => text.is_empty(),
+            None => false,
         },
         Some(&literal) => text.first() == Some(&literal) && like_at(&text[1..], &pattern[1..]),
     }
@@ -334,5 +334,6 @@ name = "Kim"
         assert_eq!(truth("title ilike 'q3%'"), Truth::True);
         assert_eq!(truth("title like 'q3%'"), Truth::False);
         assert_eq!(truth("title not like 'q3%'"), Truth::True);
+        assert!(!like("a", "a\\"));
     }
 }
