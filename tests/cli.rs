@@ -79,6 +79,21 @@ fn a_skipped_file_is_named_as_at_path_names_it() {
 }
 
 #[test]
+fn a_container_deeper_than_the_old_windows_path_limit_is_read() {
+    let dir = tree();
+    let mut deep = dir.path().to_path_buf();
+    for level in 0..12 {
+        deep.push(format!("level-{level:02}-of-a-tree-deeper-than-max-path"));
+    }
+    fs::create_dir_all(&deep).unwrap();
+    pack(&deep, "deep.pdf", "title = \"Deep\"\n");
+    assert!(deep.join("deep.pdf.slpc").as_os_str().len() > 300);
+    let root = dir.path().to_str().unwrap();
+    let out = slipql(&["-r", root, "-e", "select title where title = 'Deep'"], "");
+    assert_eq!(text(&out.stdout), "title\nDeep\n", "{}", text(&out.stderr));
+}
+
+#[test]
 fn a_bound_directory_is_searched_below_with_recursive() {
     let dir = tree();
     let root = dir.path().to_str().unwrap();
