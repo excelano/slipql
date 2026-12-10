@@ -27,14 +27,14 @@ A session bound to a directory at startup may omit `from`; the library's `parse_
 ## Paths
 
 ```ebnf
-path    := "@path" | segment ( "." segment | "[" integer "]" )*
+path    := "@path" | "@verdict" | segment ( "." segment | "[" integer "]" )*
 segment := word | string
 word    := ( letter | digit | "_" | "-" )+
 ```
 
 A path is a route into the flyleaf: keys joined by `.` into nested tables, `[n]` into arrays, zero-based. A quoted string in path position is a quoted key, as it is in TOML, so `"my key".sub` reaches a key with a space in it. A keyword can be a key when quoted, or when followed by `.` or `[`.
 
-`@path` is the container's path relative to the `from` directory, its directories separated by `/` on every platform, so a query that matches on them means the same thing everywhere. It is the only built-in column. TOML keys never contain `@`, so it cannot collide with one.
+`@path` is the container's path relative to the `from` directory, its directories separated by `/` on every platform, so a query that matches on them means the same thing everywhere. `@verdict` is what slpc's validator says of the container: `conformant`, `non-conformant` or `out-of-scope`. A row is returned whatever its verdict, because the scan reads each flyleaf leniently, so `where @verdict = 'conformant'` keeps only conformant containers and `where @verdict != 'conformant'` finds the rest. `select *` leaves it out, and a container is validated only when a query names `@verdict`; validation decompresses no content. These are the two built-in columns. TOML keys never contain `@`, so neither can collide with one.
 
 `select *` produces `@path` and then every leaf of the flyleaf as a dotted column, in document order. An array is a leaf, arrays of tables included; a cell holding one renders the array inline. The column set is the union across the rows returned, in the order first seen.
 

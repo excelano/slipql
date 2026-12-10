@@ -44,13 +44,15 @@ pub struct Cell {
 }
 
 /// Whether a condition holds for one flyleaf document, with `path` standing
-/// for `@path`. The tally records any comparison that crossed types.
+/// for `@path`. With no file to validate, `@verdict` is absent. The tally
+/// records any comparison that crossed types.
 #[must_use]
 pub fn evaluate(predicate: &Predicate, flyleaf: &DocumentMut, path: &str) -> (Truth, Tally) {
     let flyleaf = Value::from_item(flyleaf.as_item()).unwrap_or(Value::Table(Vec::new()));
     let row = eval::Row {
         flyleaf: &flyleaf,
         path,
+        verdict: None,
     };
     let mut tally = Tally::default();
     let truth = eval::eval(predicate, &row, &mut tally);
@@ -140,9 +142,11 @@ impl Iterator for Results {
                 }
             };
             let path = query_path(&candidate.relative);
+            let verdict = eval::Verdict::of(&candidate.absolute, self.options.limits);
             let row = eval::Row {
                 flyleaf: &flyleaf,
                 path: &path,
+                verdict: Some(&verdict),
             };
             if let Some(filter) = &self.query.filter {
                 if eval::eval(filter, &row, &mut self.tally) != Truth::True {

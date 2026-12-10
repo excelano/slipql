@@ -250,18 +250,22 @@ impl Parser {
         }
     }
 
-    /// A path: `@path`, or key segments joined by `.` with `[n]` indexes.
+    /// A path: `@path`, `@verdict`, or key segments joined by `.` with `[n]` indexes.
     ///
     /// A quoted string in path position is a quoted key, as it is in TOML.
     fn path(&mut self) -> Result<Path> {
         if let TokenKind::At(name) = self.peek_kind().clone() {
-            if name != "path" {
-                return Err(self.error_here(format!(
-                    "unknown built-in column `@{name}`; the only one is `@path`"
-                )));
-            }
+            let path = match name.as_str() {
+                "path" => Path::ContainerPath,
+                "verdict" => Path::Verdict,
+                _ => {
+                    return Err(self.error_here(format!(
+                        "unknown built-in column `@{name}`; the built-in columns are `@path` and `@verdict`"
+                    )))
+                }
+            };
             self.advance();
-            return Ok(Path::ContainerPath);
+            return Ok(path);
         }
         let mut segments = vec![Segment::Key(self.key_segment()?)];
         loop {

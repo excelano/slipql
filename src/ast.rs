@@ -65,6 +65,8 @@ pub struct Source {
 pub enum Path {
     /// `@path`: the container's path relative to the `from` root.
     ContainerPath,
+    /// `@verdict`: what slpc's validator says of the container.
+    Verdict,
     /// A route into the flyleaf document: keys and array indexes.
     Keys(Vec<Segment>),
 }
@@ -84,6 +86,7 @@ impl fmt::Display for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ContainerPath => f.write_str("@path"),
+            Self::Verdict => f.write_str("@verdict"),
             Self::Keys(segments) => {
                 let mut first = true;
                 for segment in segments {

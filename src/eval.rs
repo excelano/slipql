@@ -8,7 +8,9 @@
 // Built with AI assistance (Claude, Anthropic)
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::cmp::Ordering;
+use std::fs::File;
 
 use crate::ast::{Op, Path, Predicate, Segment};
 use crate::notice::Tally;
@@ -61,10 +63,43 @@ impl Truth {
     }
 }
 
-/// One row as the evaluator sees it: the flyleaf and the container's path.
+/// One row as the evaluator sees it: the flyleaf, the container's path, and
+/// the file to validate should the query ask for `@verdict`.
 pub(crate) struct Row<'a> {
     pub flyleaf: &'a Value,
     pub path: &'a str,
+    pub verdict: Option<&'a Verdict<'a>>,
+}
+
+/// A container's verdict, found the first time a query asks for it, so a query
+/// that never mentions `@verdict` never pays for validation.
+pub(crate) struct Verdict<'a> {
+    file: &'a std::path::Path,
+    limits: slpc::Limits,
+    known: OnceCell<Option<&'static str>>,
+}
+
+impl<'a> Verdict<'a> {
+    pub(crate) fn of(file: &'a std::path::Path, limits: slpc::Limits) -> Self {
+        Self {
+            file,
+            limits,
+            known: OnceCell::new(),
+        }
+    }
+
+    fn get(&self) -> Option<&'static str> {
+        *self.known.get_or_init(|| {
+            let file = File::open(self.file).ok()?;
+            match slpc::validate_with(file, self.limits).ok()? {
+                slpc::Verdict::Conformant => Some("conformant"),
+                slpc::Verdict::NonConformant(_) => Some("non-conformant"),
+                slpc::Verdict::OutOfScope(_) => Some("out-of-scope"),
+                slpc::Verdict::Undetermined(_) => Some("undetermined"),
+                _ => None,
+            }
+        })
+    }
 }
 
 impl Row<'_> {
@@ -72,6 +107,10 @@ impl Row<'_> {
     pub(crate) fn lookup(&self, path: &Path) -> Option<Cow<'_, Value>> {
         match path {
             Path::ContainerPath => Some(Cow::Owned(Value::String(self.path.to_owned()))),
+            Path::Verdict => self
+                .verdict?
+                .get()
+                .map(|v| Cow::Owned(Value::String(v.to_owned()))),
             Path::Keys(segments) => resolve(self.flyleaf, segments).map(Cow::Borrowed),
         }
     }
@@ -273,6 +312,7 @@ name = "Kim"
         let row = Row {
             flyleaf: &flyleaf,
             path: "a/report.pdf.slpc",
+            verdict: None,
         };
         let mut tally = Tally::default();
         let truth = eval(q.filter.as_ref().unwrap(), &row, &mut tally);

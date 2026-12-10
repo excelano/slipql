@@ -260,3 +260,66 @@ fn a_name_that_is_not_utf8_is_shown_lossily_and_the_scan_goes_on() {
     let lossy = tree.query("select @path from 'ROOT' where @path like 'bad_.slpc'");
     assert_eq!(lossy.count(), 1);
 }
+
+fn zip_of(path: &Path, members: &[(&str, &str)]) {
+    let mut w = zip::ZipWriter::new(fs::File::create(path).unwrap());
+    let stored =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in members {
+        w.start_file(*name, stored).unwrap();
+        std::io::Write::write_all(&mut w, data.as_bytes()).unwrap();
+    }
+    w.finish().unwrap();
+}
+
+#[test]
+fn the_verdict_column_tells_a_conformant_row_from_one_that_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    pack(dir.path(), "good.pdf", "");
+    zip_of(
+        &dir.path().join("missing.slpc"),
+        &[(
+            "slipcase.flyleaf.toml",
+            "slipcase_version = \"1.1\"\n[content]\nfile = \"absent.pdf\"\n",
+        )],
+    );
+    zip_of(
+        &dir.path().join("future.slpc"),
+        &[
+            (
+                "slipcase.flyleaf.toml",
+                "slipcase_version = \"9.0\"\n[content]\nfile = \"a.pdf\"\n",
+            ),
+            ("a.pdf", "x"),
+        ],
+    );
+    let root = dir.path().to_str().unwrap().replace('\\', "/");
+    let verdicts = |text: &str| -> Vec<(String, Option<Value>)> {
+        let q = parse(&text.replace("ROOT", &root)).unwrap();
+        execute(&q)
+            .unwrap()
+            .map(|r| (r.path, r.cells.into_iter().next().and_then(|c| c.value)))
+            .collect()
+    };
+    let s = |v: &str| Some(Value::String(v.into()));
+
+    assert_eq!(
+        verdicts("select @verdict from 'ROOT'"),
+        vec![
+            ("future.slpc".into(), s("out-of-scope")),
+            ("good.pdf.slpc".into(), s("conformant")),
+            ("missing.slpc".into(), s("non-conformant")),
+        ]
+    );
+    assert_eq!(
+        verdicts("select @path from 'ROOT' where @verdict != 'conformant'"),
+        vec![
+            ("future.slpc".into(), s("future.slpc")),
+            ("missing.slpc".into(), s("missing.slpc")),
+        ]
+    );
+    let all = execute(&parse(&format!("select * from '{root}'")).unwrap()).unwrap();
+    for row in all {
+        assert!(row.cells.iter().all(|c| c.column != "@verdict"), "{row:?}");
+    }
+}

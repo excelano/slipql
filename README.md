@@ -69,7 +69,7 @@ Output is a table at a terminal and tab-separated in a pipe; `--mode` picks `tab
 select <columns> from '<dir>' [recursive] [where <condition>] [limit <n>]
 ```
 
-Columns are flyleaf keys, with dots into nested tables and `[n]` into arrays: `governance.privacy_flag`, `tags[0]`. `@path` is the container's path under the `from` directory. `select *` gives `@path` and then every leaf value across the rows returned, as dotted columns. A column a row does not have renders empty rather than failing the query, because flyleaf keys are ad hoc by design.
+Columns are flyleaf keys, with dots into nested tables and `[n]` into arrays: `governance.privacy_flag`, `tags[0]`. `@path` is the container's path under the `from` directory, and `@verdict` is `conformant`, `non-conformant` or `out-of-scope`, since a container whose flyleaf parses is returned whatever its verdict. `select *` gives `@path` and then every leaf value across the rows returned, as dotted columns. A column a row does not have renders empty rather than failing the query, because flyleaf keys are ad hoc by design.
 
 Conditions compare a column with a literal using `=`, `!=`, `<`, `>`, `<=`, and `>=`, test membership with `in (...)`, match strings with `like` and `ilike`, look inside arrays with `contains`, and test for a key with `exists`. Combine with `and`, `or`, `not`, and parentheses. Literals are TOML's: `"strings"` or `'literal strings'`, `42`, `1.5`, `true`, and datetimes as TOML writes them, `2026-01-01` or `2026-01-01T09:00:00+02:00`.
 
