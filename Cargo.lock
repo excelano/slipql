@@ -698,10 +698,11 @@ dependencies = [
 
 [[package]]
 name = "slpc"
-version = "0.7.1"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29b5b8191f35d9b5f19e6b871aae7b752be094f635af3bd1b3f4a0bbf9a08bc9"
+checksum = "2432e3cdad8a3ee5a63e4c1e3b07590f9cbc9726c4759ba5665b873680f4f301"
 dependencies = [
+ "crc32fast",
  "tempfile",
  "toml_edit",
  "xattr",

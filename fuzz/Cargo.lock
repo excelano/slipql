@@ -291,6 +291,7 @@ name = "slipql"
 version = "0.3.0"
 dependencies = [
  "slpc",
+ "unicode-normalization",
  "unicode-width",
 ]
 
@@ -304,10 +305,11 @@ dependencies = [
 
 [[package]]
 name = "slpc"
-version = "0.7.1"
+version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29b5b8191f35d9b5f19e6b871aae7b752be094f635af3bd1b3f4a0bbf9a08bc9"
+checksum = "2432e3cdad8a3ee5a63e4c1e3b07590f9cbc9726c4759ba5665b873680f4f301"
 dependencies = [
+ "crc32fast",
  "toml_edit",
  "zip",
 ]
@@ -339,6 +341,12 @@ dependencies = [
  "quote",
  "unicode-ident",
 ]
+
+[[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "toml_datetime"
@@ -388,6 +396,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-width"
