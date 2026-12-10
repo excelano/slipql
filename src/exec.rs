@@ -139,7 +139,7 @@ impl Iterator for Results {
                     continue;
                 }
             };
-            let path = candidate.relative.to_string_lossy().into_owned();
+            let path = query_path(&candidate.relative);
             let row = eval::Row {
                 flyleaf: &flyleaf,
                 path: &path,
@@ -193,5 +193,28 @@ fn flatten_into(value: &Value, route: &mut Vec<Segment>, cells: &mut Vec<Cell>) 
             column: Path::Keys(route.clone()).to_string(),
             value: Some(leaf.clone()),
         }),
+    }
+}
+
+/// `@path` as a query sees it: the components joined by `/` on every platform,
+/// so a query that matches on directories means the same thing everywhere.
+fn query_path(relative: &std::path::Path) -> String {
+    relative
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::query_path;
+    use std::path::Path;
+
+    #[test]
+    fn a_query_path_joins_its_components_with_a_forward_slash() {
+        let nested = Path::new("2026").join("q3").join("report.pdf.slpc");
+        assert_eq!(query_path(&nested), "2026/q3/report.pdf.slpc");
+        assert_eq!(query_path(Path::new("alone.slpc")), "alone.slpc");
     }
 }
