@@ -182,23 +182,64 @@ fn same_class(a: Kind, b: Kind) -> bool {
 
 /// SQL `like`: `%` matches any run, `_` one character, and a backslash
 /// takes the next pattern character literally.
+///
+/// Only the most recent `%` is ever revisited, so the match runs in time
+/// proportional to the text's length times the pattern's.
 pub(crate) fn like(text: &str, pattern: &str) -> bool {
     let text: Vec<char> = text.chars().collect();
-    let pattern: Vec<char> = pattern.chars().collect();
-    like_at(&text, &pattern)
+    let Some(pattern) = like_steps(pattern) else {
+        return false;
+    };
+    let (mut t, mut p) = (0, 0);
+    let mut resume: Option<(usize, usize)> = None;
+    while t < text.len() {
+        match pattern.get(p) {
+            Some(Step::Any) => {
+                resume = Some((p + 1, t));
+                p += 1;
+                continue;
+            }
+            Some(Step::One) => {
+                t += 1;
+                p += 1;
+                continue;
+            }
+            Some(Step::Char(c)) if *c == text[t] => {
+                t += 1;
+                p += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let Some((after_any, from)) = resume else {
+            return false;
+        };
+        p = after_any;
+        t = from + 1;
+        resume = Some((after_any, t));
+    }
+    pattern[p..].iter().all(|step| matches!(step, Step::Any))
 }
 
-fn like_at(text: &[char], pattern: &[char]) -> bool {
-    match pattern.first() {
-        None => text.is_empty(),
-        Some('%') => (0..=text.len()).any(|i| like_at(&text[i..], &pattern[1..])),
-        Some('_') => !text.is_empty() && like_at(&text[1..], &pattern[1..]),
-        Some('\\') => match pattern.get(1) {
-            Some(&escaped) => text.first() == Some(&escaped) && like_at(&text[1..], &pattern[2..]),
-            None => false,
-        },
-        Some(&literal) => text.first() == Some(&literal) && like_at(&text[1..], &pattern[1..]),
+enum Step {
+    Any,
+    One,
+    Char(char),
+}
+
+/// The pattern as steps, or `None` when it ends in a backslash with nothing to escape.
+fn like_steps(pattern: &str) -> Option<Vec<Step>> {
+    let mut steps = Vec::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        steps.push(match c {
+            '%' => Step::Any,
+            '_' => Step::One,
+            '\\' => Step::Char(chars.next()?),
+            literal => Step::Char(literal),
+        });
     }
+    Some(steps)
 }
 
 #[cfg(test)]
@@ -316,6 +357,62 @@ name = "Kim"
         assert_eq!(truth("priority not in (1, 2)"), Truth::True);
         assert_eq!(truth("priority in (1, '3')"), Truth::Unknown);
         assert_eq!(truth("priority in ('3', 3)"), Truth::True);
+    }
+
+    #[test]
+    fn like_runs_in_time_proportional_to_text_and_pattern() {
+        let text = "a".repeat(20_000);
+        let groups = "%a".repeat(8);
+        let started = std::time::Instant::now();
+        assert!(!like(&text, &format!("{groups}%b")));
+        assert!(like(&text, &format!("{groups}%")));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    }
+
+    /// The definition `like` must agree with: try every split at each `%`.
+    fn like_by_definition(text: &[char], pattern: &[char]) -> bool {
+        match pattern.first() {
+            None => text.is_empty(),
+            Some('%') => (0..=text.len()).any(|i| like_by_definition(&text[i..], &pattern[1..])),
+            Some('_') => !text.is_empty() && like_by_definition(&text[1..], &pattern[1..]),
+            Some('\\') => pattern.get(1).is_some_and(|&escaped| {
+                text.first() == Some(&escaped) && like_by_definition(&text[1..], &pattern[2..])
+            }),
+            Some(&literal) => {
+                text.first() == Some(&literal) && like_by_definition(&text[1..], &pattern[1..])
+            }
+        }
+    }
+
+    /// Every string up to `len` characters over `alphabet`.
+    fn strings(alphabet: &[char], len: usize) -> Vec<String> {
+        let mut all = vec![String::new()];
+        let mut last = vec![String::new()];
+        for _ in 0..len {
+            last = last
+                .iter()
+                .flat_map(|s| alphabet.iter().map(move |&c| format!("{s}{c}")))
+                .collect();
+            all.extend(last.iter().cloned());
+        }
+        all
+    }
+
+    #[test]
+    fn like_agrees_with_its_definition_on_every_small_case() {
+        let texts = strings(&['a', 'b', '%', '\\'], 5);
+        let patterns = strings(&['a', 'b', '%', '_', '\\'], 4);
+        for pattern in &patterns {
+            let p: Vec<char> = pattern.chars().collect();
+            for text in &texts {
+                let t: Vec<char> = text.chars().collect();
+                assert_eq!(
+                    like(text, pattern),
+                    like_by_definition(&t, &p),
+                    "{text:?} like {pattern:?}"
+                );
+            }
+        }
     }
 
     #[test]
