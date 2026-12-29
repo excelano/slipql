@@ -26,7 +26,9 @@ directory. Each container is a row and each flyleaf key a column.\n\n\
 With a directory, queries may leave out `from`; a `from` in the query wins. \
 With --exec the query runs and the command exits. With standard input not a \
 terminal, each line is run as a query. Otherwise a prompt opens.\n\n\
-Exit status is 0 when every query ran, 1 when one failed, 2 for a bad command line.",
+Exit status is 0 when every query ran, 1 when one failed, 2 for a bad command line. \
+With --strict it is 3 when every query ran but an answer may be incomplete: a \
+container was skipped, a comparison crossed types, or the reader closed the pipe.",
     after_help = "Formats: table (the default at a terminal), tsv (the default in a pipe), csv, json."
 )]
 struct Cli {
@@ -53,6 +55,10 @@ struct Cli {
     /// Leave out the header row
     #[arg(long)]
     no_header: bool,
+
+    /// Exit 3 when an answer may be incomplete
+    #[arg(long)]
+    strict: bool,
 }
 
 /// What the session knows between queries.
@@ -89,14 +95,22 @@ fn main() {
     };
 
     if let Some(query) = cli.exec {
-        if let Err(e) = run(&session, &query) {
-            eprintln!("slipql: {e}");
-            exit(1);
+        match run(&session, &query) {
+            Ok(ran) => exit(ran.status(cli.strict)),
+            Err(e) => {
+                eprintln!("slipql: {e}");
+                exit(1);
+            }
         }
-        return;
     }
     if !io::stdin().is_terminal() {
-        exit(script(&session));
+        exit(script(&session, cli.strict));
+    }
+    if cli.strict {
+        eprintln!(
+            "slipql: --strict sets the exit status of --exec or a script; a prompt has none to set"
+        );
+        exit(2);
     }
     if let Err(e) = repl(&mut session) {
         eprintln!("slipql: {e}");
@@ -107,8 +121,19 @@ fn main() {
 /// How a query that ran came to its end.
 enum Ran {
     Finished,
+    /// Something was skipped or crossed types, and was reported.
+    WithNotices,
     /// The reader closed the pipe, having seen enough.
     ReaderGone,
+}
+
+impl Ran {
+    fn status(&self, strict: bool) -> i32 {
+        match self {
+            Self::WithNotices | Self::ReaderGone if strict => 3,
+            _ => 0,
+        }
+    }
 }
 
 /// Run one query and print its rows and then its notices.
@@ -130,8 +155,13 @@ fn run(session: &Session, text: &str) -> Result<Ran, Error> {
     if let Err(e) = writer.finish() {
         return Ok(finish_output(&e));
     }
-    report(results.tally());
-    Ok(Ran::Finished)
+    let tally = results.tally();
+    report(tally);
+    Ok(if tally.is_empty() {
+        Ran::Finished
+    } else {
+        Ran::WithNotices
+    })
 }
 
 /// A closed pipe is the reader having seen enough, not a failure.
@@ -159,8 +189,9 @@ fn report(tally: &Tally) {
 }
 
 /// Queries from standard input, one per line. Every line runs while there is
-/// a reader; the exit status says whether any failed.
-fn script(session: &Session) -> i32 {
+/// a reader; the exit status says whether any failed or, under `strict`,
+/// may be incomplete.
+fn script(session: &Session, strict: bool) -> i32 {
     let mut status = 0;
     for line in io::stdin().lock().lines() {
         let line = match line {
@@ -175,8 +206,14 @@ fn script(session: &Session) -> i32 {
             continue;
         }
         match run(session, text) {
-            Ok(Ran::Finished) => {}
-            Ok(Ran::ReaderGone) => break,
+            Ok(ran) => {
+                if status == 0 {
+                    status = ran.status(strict);
+                }
+                if matches!(ran, Ran::ReaderGone) {
+                    break;
+                }
+            }
             Err(e) => {
                 eprintln!("slipql: {e}");
                 status = 1;
@@ -218,7 +255,7 @@ fn repl(session: &mut Session) -> Result<(), Box<dyn std::error::Error>> {
             Meta::Query => {}
         }
         match run(session, text) {
-            Ok(Ran::Finished) => {}
+            Ok(Ran::Finished | Ran::WithNotices) => {}
             Ok(Ran::ReaderGone) => break,
             Err(e) => {
                 eprintln!("error: {e}");

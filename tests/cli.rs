@@ -217,3 +217,57 @@ fn a_reader_that_leaves_does_not_hide_an_earlier_failure() {
         Some(1)
     );
 }
+
+#[test]
+fn strict_exits_three_when_the_answer_may_be_incomplete() {
+    let skipping = tree();
+    let clean = tree();
+    fs::remove_file(clean.path().join("broken.slpc")).unwrap();
+    pack(clean.path(), "delta.pdf", "title = \"Delta\"\n");
+    let skipping = skipping.path().to_str().unwrap();
+    let clean = clean.path().to_str().unwrap();
+    for (root, query, expected) in [
+        (skipping, "select title", 3),
+        (clean, "select title", 0),
+        (clean, "select title where priority > 1", 0),
+        (clean, "select title where title = 1", 3),
+    ] {
+        let plain = slipql(&[root, "-e", query], "");
+        let strict = slipql(&[root, "--strict", "-e", query], "");
+        assert_eq!(plain.status.code(), Some(0), "{query}");
+        assert_eq!(strict.status.code(), Some(expected), "{query}");
+        assert_eq!(plain.stdout, strict.stdout, "{query}");
+        assert_eq!(plain.stderr, strict.stderr, "{query}");
+    }
+}
+
+#[test]
+fn a_strict_script_runs_every_line_and_a_failure_outranks_an_incomplete_answer() {
+    let dir = tree();
+    let root = dir.path().to_str().unwrap();
+    for (script, expected) in [
+        ("select title limit 0\nselect title\n", 3),
+        ("select title\nselect title limit 0\n", 3),
+        ("select title\nselect from where\n", 1),
+        ("select from where\nselect title\n", 1),
+        ("select title limit 0\n", 0),
+    ] {
+        let out = slipql(&[root, "--strict"], script);
+        assert_eq!(out.status.code(), Some(expected), "{script}");
+    }
+    let out = slipql(
+        &[root, "--strict", "--no-header"],
+        "select title where priority = 1\nselect title where priority = 3\n",
+    );
+    assert_eq!(text(&out.stdout), "Alpha\nBeta\n");
+}
+
+#[test]
+fn strict_does_not_vouch_for_output_nobody_read() {
+    let dir = tree();
+    let root = dir.path().to_str().unwrap();
+    assert_eq!(
+        status_with_no_reader(&[root, "--strict"], "select title\n"),
+        Some(3)
+    );
+}

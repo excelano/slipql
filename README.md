@@ -61,6 +61,14 @@ slipql ./contracts -r -e 'select title, signed where signed >= 2026-01-01' --mod
 
 Output is a table at a terminal and tab-separated in a pipe; `--mode` picks `table`, `tsv`, `csv`, or `json` explicitly. CSV output is meant as a feed for the rest of the tabular family, [xled](https://github.com/excelano/xled) among them. JSON keeps TOML's types where JSON has them. A container that cannot be read is skipped and reported on standard error after the rows, as is any comparison the query made across types, so a pipe stays clean and nothing is silently ignored.
 
+A script that totals or matches what it gets back can add `--strict`, which prints the same rows and notices but exits with a status of its own when there was a notice or the reader closed the pipe. Rows are printed as the scan reaches them, before that status is known, so check it before using the output; in a shell pipeline that takes `set -o pipefail`:
+
+```sh
+slipql ./payables -r --strict -e 'select number, amount where due < 2027-01-15' --mode csv > due.csv || echo "due.csv may be incomplete" >&2
+```
+
+Strict covers what `slipql` reports, and some things are not reported. A container without the key a condition names is left out of the rows without a notice, since flyleaf keys are ad hoc; `where not exists due` finds those. An array element of another type than the literal `contains` looks for does not match, and `nan` compares with nothing, both without a notice. With `limit`, only the containers reached before the scan stopped are covered. In the other direction, a comparison across types counts even when the other side of an `or` returned the row.
+
 `slipql --help` states the flags and the exit status contract.
 
 ## The language
