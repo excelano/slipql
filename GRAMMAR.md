@@ -77,7 +77,7 @@ The left side of a test is always a path and the right side always a literal. Th
 
 **Type classes.** Values compare only within a class. Integer and float are one class and compare numerically. Strings compare by code point. Booleans compare with false below true. Each of TOML's four datetime forms is its own class: an offset datetime never compares with a local one, and a local date never compares with a local datetime. Offset datetimes compare as instants, so `09:00:00+02:00` equals `07:00:00Z`. A comparison across classes is unknown, and the run tallies it by path and the two types involved, so a `"3"` where a `3` was meant is reported rather than hidden. There is no coercion between strings and numbers. `nan` compares with nothing, itself included.
 
-**`in`** is true when the value equals any listed literal, false when it equals none of them and every comparison was within class, and unknown otherwise.
+**`in`** is true when the value equals any listed literal, false when it equals none of them and every comparison was within class, and unknown otherwise. A row that matches one literal is not reported for crossing types with another, so `priority in (3, "3")` finds both spellings without a notice.
 
 **`like`** applies to strings only; `%` matches any run of characters, `_` one character, and a backslash makes the next pattern character literal. A pattern ending in a backslash with nothing after it to escape is a parse error. Matching is by character, not byte, and case-sensitive. `ilike` lowercases both sides first, character by character, and does not apply Unicode case folding: `'straße' ilike 'STRASSE'` is false, because `ß` lowercases to itself rather than to `ss`. A non-string on the left is a class mismatch.
 

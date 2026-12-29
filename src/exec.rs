@@ -55,7 +55,7 @@ pub fn evaluate(predicate: &Predicate, flyleaf: &DocumentMut, path: &str) -> (Tr
         verdict: None,
     };
     let mut tally = Tally::default();
-    let truth = eval::eval(predicate, &row, &mut tally);
+    let truth = eval::decide(predicate, &row, &mut tally);
     (truth, tally)
 }
 
@@ -149,7 +149,7 @@ impl Iterator for Results {
                 verdict: Some(&verdict),
             };
             if let Some(filter) = &self.query.filter {
-                if eval::eval(filter, &row, &mut self.tally) != Truth::True {
+                if eval::decide(filter, &row, &mut self.tally) != Truth::True {
                     continue;
                 }
             }

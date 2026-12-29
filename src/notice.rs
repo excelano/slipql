@@ -52,6 +52,14 @@ impl Tally {
             .1 += 1;
     }
 
+    /// Add what one row crossed, each kind of crossing once however many
+    /// literals it met.
+    pub(crate) fn add_row(&mut self, crossed: Tally) {
+        for (key, (path, _)) in crossed.mismatches {
+            self.mismatches.entry(key).or_insert((path, 0)).1 += 1;
+        }
+    }
+
     /// Files and directories the scan skipped, in the order met.
     #[must_use]
     pub fn skipped(&self) -> &[Skipped] {

@@ -131,8 +131,15 @@ pub(crate) fn resolve<'a>(root: &'a Value, segments: &[Segment]) -> Option<&'a V
     Some(current)
 }
 
-/// Evaluate a predicate for a row, recording type mismatches in `tally`.
-pub(crate) fn eval(predicate: &Predicate, row: &Row<'_>, tally: &mut Tally) -> Truth {
+/// Decide a predicate for a row, adding the type mismatches it met to `tally`.
+pub(crate) fn decide(predicate: &Predicate, row: &Row<'_>, tally: &mut Tally) -> Truth {
+    let mut crossed = Tally::default();
+    let truth = eval(predicate, row, &mut crossed);
+    tally.add_row(crossed);
+    truth
+}
+
+fn eval(predicate: &Predicate, row: &Row<'_>, tally: &mut Tally) -> Truth {
     match predicate {
         Predicate::Or(a, b) => eval(a, row, tally).or(eval(b, row, tally)),
         Predicate::And(a, b) => eval(a, row, tally).and(eval(b, row, tally)),
@@ -158,14 +165,16 @@ pub(crate) fn eval(predicate: &Predicate, row: &Row<'_>, tally: &mut Tally) -> T
             let Some(actual) = row.lookup(path) else {
                 return Truth::Unknown;
             };
+            let mut crossed = Tally::default();
             let mut result = Truth::False;
             for candidate in values {
-                match compare(&actual, candidate, path, tally) {
+                match compare(&actual, candidate, path, &mut crossed) {
                     Some(Ordering::Equal) => return Truth::True,
                     Some(_) => {}
                     None => result = Truth::Unknown,
                 }
             }
+            tally.add_row(crossed);
             result
         }
         Predicate::Contains { path, value } => {
@@ -315,7 +324,7 @@ name = "Kim"
             verdict: None,
         };
         let mut tally = Tally::default();
-        let truth = eval(q.filter.as_ref().unwrap(), &row, &mut tally);
+        let truth = decide(q.filter.as_ref().unwrap(), &row, &mut tally);
         (truth, tally)
     }
 
@@ -496,6 +505,29 @@ name = "Kim"
         let (t, tally) = run("score = nan");
         assert_eq!(t, Truth::Unknown);
         assert_eq!(tally.mismatches(), []);
+    }
+
+    #[test]
+    fn in_reports_a_crossing_only_when_nothing_in_the_list_matched() {
+        let (t, tally) = run("priority in (\"3\", 3)");
+        assert_eq!(t, Truth::True);
+        assert!(tally.is_empty(), "{tally:?}");
+        let (t, tally) = run("priority in (\"3\", 4)");
+        assert_eq!(t, Truth::Unknown);
+        assert_eq!(tally.mismatches().len(), 1);
+    }
+
+    #[test]
+    fn a_row_counts_once_however_many_literals_it_crosses() {
+        for clause in [
+            "priority in ('7', '8', '9')",
+            "priority = '7' or priority = '8'",
+        ] {
+            let (_, tally) = run(clause);
+            let counts = tally.mismatches();
+            assert_eq!(counts.len(), 1, "{clause}");
+            assert_eq!(counts[0].3, 1, "{clause}");
+        }
     }
 
     #[test]
