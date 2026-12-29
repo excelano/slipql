@@ -104,8 +104,15 @@ fn main() {
     }
 }
 
+/// How a query that ran came to its end.
+enum Ran {
+    Finished,
+    /// The reader closed the pipe, having seen enough.
+    ReaderGone,
+}
+
 /// Run one query and print its rows and then its notices.
-fn run(session: &Session, text: &str) -> Result<(), Error> {
+fn run(session: &Session, text: &str) -> Result<Ran, Error> {
     let query = parse_with(text, session.source.as_ref())?;
     let mut results = execute(&query)?;
     let stdout = io::stdout();
@@ -117,20 +124,20 @@ fn run(session: &Session, text: &str) -> Result<(), Error> {
     );
     for row in results.by_ref() {
         if let Err(e) = writer.row(row) {
-            return finish_output(e);
+            return Ok(finish_output(&e));
         }
     }
     if let Err(e) = writer.finish() {
-        return finish_output(e);
+        return Ok(finish_output(&e));
     }
     report(results.tally());
-    Ok(())
+    Ok(Ran::Finished)
 }
 
 /// A closed pipe is the reader having seen enough, not a failure.
-fn finish_output(e: io::Error) -> Result<(), Error> {
+fn finish_output(e: &io::Error) -> Ran {
     if e.kind() == io::ErrorKind::BrokenPipe {
-        exit(0);
+        return Ran::ReaderGone;
     }
     eprintln!("slipql: cannot write output: {e}");
     exit(1);
@@ -151,8 +158,8 @@ fn report(tally: &Tally) {
     }
 }
 
-/// Queries from standard input, one per line. Every line runs; the exit
-/// status says whether any failed.
+/// Queries from standard input, one per line. Every line runs while there is
+/// a reader; the exit status says whether any failed.
 fn script(session: &Session) -> i32 {
     let mut status = 0;
     for line in io::stdin().lock().lines() {
@@ -167,9 +174,13 @@ fn script(session: &Session) -> i32 {
         if text.is_empty() || text.starts_with("--") || text.starts_with('#') {
             continue;
         }
-        if let Err(e) = run(session, text) {
-            eprintln!("slipql: {e}");
-            status = 1;
+        match run(session, text) {
+            Ok(Ran::Finished) => {}
+            Ok(Ran::ReaderGone) => break,
+            Err(e) => {
+                eprintln!("slipql: {e}");
+                status = 1;
+            }
         }
     }
     status
@@ -206,10 +217,14 @@ fn repl(session: &mut Session) -> Result<(), Box<dyn std::error::Error>> {
             Meta::Handled => continue,
             Meta::Query => {}
         }
-        if let Err(e) = run(session, text) {
-            eprintln!("error: {e}");
-            if let Error::Parse { offset, .. } = e {
-                point_at(text, offset);
+        match run(session, text) {
+            Ok(Ran::Finished) => {}
+            Ok(Ran::ReaderGone) => break,
+            Err(e) => {
+                eprintln!("error: {e}");
+                if let Error::Parse { offset, .. } = e {
+                    point_at(text, offset);
+                }
             }
         }
     }

@@ -187,3 +187,33 @@ select title where priority = 3
     let clean = slipql(&[root, "--no-header"], "select title where priority = 1\n");
     assert_eq!(clean.status.code(), Some(0), "{}", text(&clean.stderr));
 }
+
+/// Run with standard output already closed, as `head` leaves it.
+fn status_with_no_reader(args: &[&str], stdin: &str) -> Option<i32> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_slipql"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(stdin.as_bytes())
+        .unwrap();
+    child.wait().unwrap().code()
+}
+
+#[test]
+fn a_reader_that_leaves_does_not_hide_an_earlier_failure() {
+    let dir = tree();
+    let root = dir.path().to_str().unwrap();
+    assert_eq!(status_with_no_reader(&[root], "select title\n"), Some(0));
+    assert_eq!(
+        status_with_no_reader(&[root], "select from where\nselect title\n"),
+        Some(1)
+    );
+}
