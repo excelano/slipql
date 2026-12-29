@@ -69,6 +69,13 @@ slipql ./payables -r --strict -e 'select number, amount where due < 2027-01-15' 
 
 Strict covers what `slipql` reports, and some things are not reported. A container without the key a condition names is left out of the rows without a notice, since flyleaf keys are ad hoc; `where not exists due` finds those. An array element of another type than the literal `contains` looks for does not match, and `nan` compares with nothing, both without a notice. With `limit`, only the containers reached before the scan stopped are covered. In the other direction, a comparison across types counts even when the other side of an `or` returned the row.
 
+An array of tables, such as the line items of an invoice, is one cell. JSON output and [jq](https://jqlang.org) turn it into a row per element:
+
+```sh
+slipql ./payables -r --json -e 'select @path, lines where exists lines' |
+  jq -c '.[] | {path: .["@path"]} + (.lines | to_entries[] | {index: .key} + .value)'
+```
+
 `slipql --help` states the flags and the exit status contract.
 
 ## The language
